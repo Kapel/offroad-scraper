@@ -5,11 +5,13 @@ import hashlib
 import hmac
 from datetime import UTC, datetime
 from email.utils import format_datetime, parsedate_to_datetime
+from ipaddress import ip_address
 from pathlib import Path
+from urllib.parse import quote, urlsplit
 
 import structlog
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from offroad_scraper.config import Settings
@@ -24,7 +26,42 @@ _SECURITY_HEADERS: list[tuple[bytes, bytes]] = [
     (b"x-frame-options", b"DENY"),
     (b"referrer-policy", b"no-referrer"),
     (b"content-security-policy", b"default-src 'none'"),
+    (b"strict-transport-security", b"max-age=31536000"),
 ]
+
+
+class HostValidationMiddleware:
+    """Reject malformed or unexpected Host headers before routing."""
+
+    def __init__(self, app: ASGIApp, allowed_hosts: set[str]) -> None:
+        self._app = app
+        self._allowed_hosts = {host.lower() for host in allowed_hosts}
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] in ("http", "websocket"):
+            raw_host = dict(scope["headers"]).get(b"host", b"").decode("latin-1")
+            hostname: str | None = None
+            try:
+                parsed = urlsplit(f"//{raw_host}")
+                _ = parsed.port
+                hostname = (parsed.hostname or "").lower()
+            except ValueError:
+                pass
+            if hostname not in self._allowed_hosts and not _is_ip_address(hostname):
+                response = PlainTextResponse("Invalid host header", status_code=400)
+                await response(scope, receive, send)
+                return
+        await self._app(scope, receive, send)
+
+
+def _is_ip_address(hostname: str | None) -> bool:
+    if not hostname:
+        return False
+    try:
+        ip_address(hostname)
+    except ValueError:
+        return False
+    return True
 
 
 class SecurityHeadersMiddleware:
@@ -57,7 +94,9 @@ def create_app(settings: Settings) -> FastAPI:
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
+        redirect_slashes=False,
     )
+    app.add_middleware(HostValidationMiddleware, allowed_hosts={settings.public_host})
     app.add_middleware(SecurityHeadersMiddleware)
 
     ics_path = settings.output_dir / ICS_FILENAME
@@ -86,6 +125,14 @@ def create_app(settings: Settings) -> FastAPI:
         if not _constant_time_equals(token, settings.subscription_token.get_secret_value()):
             return Response(status_code=404)
         return _calendar_response(ics_path, settings, request)
+
+    @app.get("/trips.ics/", include_in_schema=False)
+    def trips_ics_trailing_slash() -> RedirectResponse:
+        return RedirectResponse(url="/trips.ics", status_code=307)
+
+    @app.get("/ics/{token}/", include_in_schema=False)
+    def ics_token_trailing_slash(token: str) -> RedirectResponse:
+        return RedirectResponse(url=f"/ics/{quote(token, safe='')}", status_code=307)
 
     return app
 

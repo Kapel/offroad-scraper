@@ -52,6 +52,8 @@ class Settings(BaseSettings):
 
     host: str = "0.0.0.0"  # noqa: S104  # nosec B104 - bind-all for in-container serving
     port: int = 8080
+    public_host: str = "offroad.mulgore.pl"
+    forwarded_allow_ips: str = "127.0.0.1"
 
     @field_validator("allowed_emails", mode="before")
     @classmethod

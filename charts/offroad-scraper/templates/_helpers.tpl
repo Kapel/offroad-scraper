@@ -158,4 +158,8 @@ Environment variables specific to the `serve` workload (auth + caching).
   value: {{ .Values.config.icsCacheMaxAge | int | quote }}
 - name: PUBLISHED_TTL
   value: {{ .Values.config.publishedTtl | int | quote }}
+- name: PUBLIC_HOST
+  value: {{ .Values.config.publicHost | quote }}
+- name: FORWARDED_ALLOW_IPS
+  value: {{ .Values.config.forwardedAllowIps | quote }}
 {{- end }}
