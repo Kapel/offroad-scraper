@@ -9,7 +9,7 @@ image:
   # -- Container image repository (private Zot registry on wild).
   repository: registry.mulgore.pl/offroad-scraper
   # -- Image tag. Pin a real semver, do NOT use `latest`.
-  tag: "2.0.2"
+  tag: "2.0.3"
   # -- Image pull policy.
   pullPolicy: IfNotPresent
   # -- Secrets used to pull the image from a private registry.
@@ -120,6 +120,10 @@ config:
   host: "0.0.0.0"
   # -- Bind port for the `serve` server (keep in sync with service.targetPort).
   port: 8080
+  # -- Public host name accepted in the Host header for the HTTP server.
+  publicHost: offroad.example.com
+  # -- Comma-separated proxy addresses/CIDRs trusted for X-Forwarded-* headers.
+  forwardedAllowIps: "127.0.0.1"
   # -- Log level.
   logLevel: INFO
   # -- Path to the sites list (mounted from the ConfigMap).

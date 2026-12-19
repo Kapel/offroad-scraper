@@ -21,7 +21,7 @@ def _write_calendar(output_dir: Path) -> None:
 
 
 def _client(settings: Settings) -> TestClient:
-    return TestClient(create_app(settings))
+    return TestClient(create_app(settings), base_url="https://offroad.mulgore.pl")
 
 
 def _auth(username: str, password: str) -> dict[str, str]:
@@ -201,3 +201,42 @@ def test_security_headers_on_error_responses(settings: Settings) -> None:
         response = client.get("/trips.ics")
         assert response.status_code == 401
         assert response.headers["x-content-type-options"] == "nosniff"
+
+
+def test_security_headers_include_hsts(settings: Settings) -> None:
+    with _client(settings) as client:
+        response = client.get("/healthz")
+        assert response.headers["strict-transport-security"] == "max-age=31536000"
+
+
+def test_trailing_slash_redirects_are_relative(settings: Settings) -> None:
+    with _client(settings) as client:
+        ics_response = client.get("/ics/topsecret-token/", follow_redirects=False)
+        assert ics_response.status_code == 307
+        assert ics_response.headers["location"] == "/ics/topsecret-token"
+
+        trips_response = client.get("/trips.ics/", follow_redirects=False)
+        assert trips_response.status_code == 307
+        assert trips_response.headers["location"] == "/trips.ics"
+
+
+def test_trailing_slash_redirect_quotes_token(settings: Settings) -> None:
+    unicode_settings = settings.model_copy(update={"subscription_token": SecretStr("tajne-ą")})
+    with _client(unicode_settings) as client:
+        response = client.get("/ics/tajne-%C4%85/", follow_redirects=False)
+        assert response.status_code == 307
+        assert response.headers["location"] == "/ics/tajne-%C4%85"
+
+
+def test_rejects_unknown_or_malformed_host(settings: Settings) -> None:
+    with _client(settings) as client:
+        for host in ("evil.example", "offroad.mulgore.pl:99999", "offroad.mulgore.pl:notaport"):
+            response = client.get("/healthz", headers={"host": host})
+            assert response.status_code == 400
+            assert response.headers["strict-transport-security"] == "max-age=31536000"
+
+
+def test_allows_ip_host_for_kubelet_probes(settings: Settings) -> None:
+    client = TestClient(create_app(settings), base_url="http://10.0.0.42:8080")
+    with client:
+        assert client.get("/healthz").status_code == 200
