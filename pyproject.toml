@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "offroad-scraper"
-version = "1.2.0"
+version = "2.0.1"
 description = "Scrape offroad/4x4 trip listings, extract structured data via the DeepSeek LLM, and publish an ICS calendar over HTTP."
 readme = "README.md"
 requires-python = ">=3.11"

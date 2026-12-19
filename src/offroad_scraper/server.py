@@ -83,7 +83,7 @@ def create_app(settings: Settings) -> FastAPI:
     def ics_token(token: str, request: Request) -> Response:
         if settings.subscription_token is None:
             return Response(status_code=404)
-        if not hmac.compare_digest(token, settings.subscription_token.get_secret_value()):
+        if not _constant_time_equals(token, settings.subscription_token.get_secret_value()):
             return Response(status_code=404)
         return _calendar_response(ics_path, settings, request)
 
@@ -112,7 +112,7 @@ def _check_basic_auth(settings: Settings, request: Request) -> Response | None:
         )
         return _unauthorized()
 
-    if not hmac.compare_digest(password, settings.ics_auth_password.get_secret_value()):
+    if not _constant_time_equals(password, settings.ics_auth_password.get_secret_value()):
         logger.warning(
             "auth failure: wrong password",
             client_ip=client_ip,
@@ -121,6 +121,15 @@ def _check_basic_auth(settings: Settings, request: Request) -> Response | None:
         return _unauthorized()
 
     return None
+
+
+def _constant_time_equals(candidate: str, expected: str) -> bool:
+    """Compare two strings in constant time, supporting arbitrary Unicode.
+
+    ``hmac.compare_digest`` rejects ``str`` values containing non-ASCII
+    characters (raising ``TypeError``), so compare their UTF-8 bytes instead.
+    """
+    return hmac.compare_digest(candidate.encode("utf-8"), expected.encode("utf-8"))
 
 
 def _redact_username(username: str) -> str:

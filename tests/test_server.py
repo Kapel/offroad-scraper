@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import base64
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from offroad_scraper.config import Settings
 from offroad_scraper.server import create_app
@@ -60,11 +62,37 @@ def test_trips_ics_wrong_password(settings: Settings) -> None:
         assert response.status_code == 401
 
 
+def test_trips_ics_wrong_password_non_ascii(settings: Settings) -> None:
+    _write_calendar(settings.output_dir)
+    with _client(settings) as client:
+        response = client.get("/trips.ics", headers=_auth("user@example.com", "pässwörd"))
+        assert response.status_code == 401
+
+
 def test_trips_ics_unknown_email(settings: Settings) -> None:
     _write_calendar(settings.output_dir)
     with _client(settings) as client:
         response = client.get("/trips.ics", headers=_auth("evil@example.com", PASSWORD))
         assert response.status_code == 401
+
+
+def test_trips_ics_unknown_non_ascii_email(settings: Settings) -> None:
+    _write_calendar(settings.output_dir)
+    with _client(settings) as client:
+        response = client.get("/trips.ics", headers=_auth("użytkownik@example.com", PASSWORD))
+        assert response.status_code == 401
+
+
+def test_trips_ics_unicode_password(settings: Settings) -> None:
+    _write_calendar(settings.output_dir)
+    password = "hasło-✓"
+    unicode_settings = settings.model_copy(update={"ics_auth_password": SecretStr(password)})
+    with _client(unicode_settings) as client:
+        ok = client.get("/trips.ics", headers=_auth("user@example.com", password))
+        assert ok.status_code == 200
+        assert ok.content == ICS_BYTES
+        bad = client.get("/trips.ics", headers=_auth("user@example.com", "hasło-✗"))
+        assert bad.status_code == 401
 
 
 def test_trips_ics_ok(settings: Settings) -> None:
@@ -122,6 +150,26 @@ def test_token_route_wrong_token(settings: Settings) -> None:
     _write_calendar(settings.output_dir)
     with _client(settings) as client:
         assert client.get("/ics/wrong-token").status_code == 404
+
+
+def test_token_route_non_ascii_request_token(settings: Settings) -> None:
+    _write_calendar(settings.output_dir)
+    with _client(settings) as client:
+        assert client.get("/ics/%C4%85").status_code == 404
+
+
+def test_token_route_unicode_token(settings: Settings) -> None:
+    _write_calendar(settings.output_dir)
+    secret = "tajne-ą-✓"
+    unicode_settings = settings.model_copy(update={"subscription_token": SecretStr(secret)})
+    with _client(unicode_settings) as client:
+        ok = client.get("/ics/" + quote(secret, safe=""))
+        assert ok.status_code == 200
+        assert ok.content == ICS_BYTES
+        wrong = client.get("/ics/" + quote("tajne-ą-✗", safe=""))
+        assert wrong.status_code == 404
+        ascii_wrong = client.get("/ics/ascii-only")
+        assert ascii_wrong.status_code == 404
 
 
 def test_token_route_disabled(settings: Settings) -> None:
