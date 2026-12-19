@@ -6,15 +6,15 @@
 replicaCount: 1
 
 image:
-  # -- Container image repository.
-  repository: ghcr.io/kapel/offroad-scraper
+  # -- Container image repository (private Zot registry on wild).
+  repository: registry.mulgore.pl/offroad-scraper
   # -- Image tag. Pin a real semver, do NOT use `latest`.
-  tag: "2.0.1"
+  tag: "2.0.2"
   # -- Image pull policy.
   pullPolicy: IfNotPresent
   # -- Secrets used to pull the image from a private registry.
-  imagePullSecrets: []
-  #   - name: ghcr-pull-secret
+  imagePullSecrets:
+    - name: zot-pull-secret
 
 # -- Overrides the Chart name used in resource names.
 nameOverride: ""
