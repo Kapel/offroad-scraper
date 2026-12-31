@@ -45,7 +45,12 @@ WORKDIR /app
 
 # Copy only the installed packages from the build stage. The app is invoked via
 # `python -m offroad_scraper`, so no console scripts need copying.
-COPY --from=builder /usr/local/lib/python3.12/site-packages /usr/local/lib/python3.12/site-packages
+COPY --from=builder /usr/local/lib/python3.15/site-packages /usr/local/lib/python3.15/site-packages
+
+# Drop pip/ensurepip from the runtime image: neither is needed to run the app,
+# and Trivy flags the setuptools version vendored by pip 26.3 as a HIGH CVE.
+RUN python -m pip uninstall -y pip \
+    && rm -rf /usr/local/lib/python3.15/ensurepip /usr/local/bin/pip*
 
 # Create the writable data dir and read-only config dir, owned by the app user.
 # At runtime `/data` is typically backed by a PVC and `/config/sites.yaml` is
